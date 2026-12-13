@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Тренажёр азбуки Морзе — метод Коха</title>
+<style>
+  :root {
+    --bg: #0f1420;
+    --panel: #1a2233;
+    --panel2: #222c42;
+    --text: #e8ecf4;
+    --muted: #8b96ad;
+    --accent: #4da3ff;
+    --good: #3ecf8e;
+    --bad: #ff6b6b;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px 16px 60px;
+  }
+  h1 { font-size: 1.5rem; margin-bottom: 4px; }
+  .subtitle { color: var(--muted); font-size: 0.95rem; margin-bottom: 20px; }
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-bottom: 20px; }
+  .tab {
+    background: var(--panel);
+    border: 1px solid transparent;
+    color: var(--muted);
+    padding: 9px 18px;
+    border-radius: 999px;
+    cursor: pointer;
+    font-size: 0.95rem;
+    transition: all .15s;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active { background: var(--panel2); color: var(--text); border-color: var(--accent); }
+  .view { display: none; width: 100%; max-width: 780px; }
+  .view.active { display: block; }
+  .card {
+    background: var(--panel);
+    border-radius: var(--radius);
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+  .card h2 { font-size: 1.1rem; margin-bottom: 12px; }
+  .row { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 0.8rem; color: var(--muted); }
+  input[type=range] { width: 160px; accent-color: var(--accent); }
+  .val { font-size: 0.85rem; color: var(--accent); min-width: 52px; }
+  button.btn {
+    background: var(--accent);
+    color: #06121f;
+    border: none;
+    padding: 11px 22px;
+    border-radius: 8px;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: filter .15s;
+  }
+  button.btn:hover { filter: brightness(1.12); }
+  button.btn:disabled { background: var(--panel2); color: var(--muted); cursor: default; }
+  button.btn.secondary { background: var(--panel2); color: var(--text); }
+  #drill-input {
+    width: 100%;
+    background: var(--panel2);
+    border: 1px solid #35415e;
+    color: var(--text);
+    font-size: 1.3rem;
+    letter-spacing: 4px;
+    padding: 12px 14px;
+    border-radius: 8px;
+    font-family: monospace;
+    text-transform: uppercase;
+    outline: none;
+  }
+  #drill-input:focus { border-color: var(--accent); }
+  .prompt-status { margin: 10px 0; min-height: 1.4em; font-size: 0.95rem; }
+  .result-line { font-family: monospace; font-size: 1.15rem; letter-spacing: 3px; margin-top: 10px; word-break: break-all; }
+  .ch-ok { color: var(--good); }
+  .ch-bad { color: var(--bad); text-decoration: underline; }
+  .stats-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px; }
+  .stat-chip {
+    background: var(--panel2);
+    border-radius: 8px;
+    padding: 8px 6px;
+    text-align: center;
+    cursor: pointer;
+    transition: transform .1s;
+  }
+  .stat-chip:hover { transform: scale(1.05); }
+  .stat-chip .sym { font-size: 1.15rem; font-weight: 700; }
+  .stat-chip .code { font-size: 0.68rem; color: var(--muted); margin: 2px 0; word-break: break-all; }
+  .stat-chip .acc { font-size: 0.78rem; }
+  .koch-progress { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  .koch-chars { font-family: monospace; font-size: 1.2rem; letter-spacing: 3px; }
+  .banner {
+    padding: 12px 16px;
+    border-radius: 8px;
+    margin-bottom: 14px;
+    font-size: 0.95rem;
+    display: none;
+  }
+  .banner.ok { display: block; background: rgba(62,207,142,.12); color: var(--good); border: 1px solid rgba(62,207,142,.4); }
+  .banner.info { display: block; background: rgba(77,163,255,.1); color: var(--accent); border: 1px solid rgba(77,163,255,.35); }
+  .banner.warn { display: block; background: rgba(255,107,107,.1); color: var(--bad); border: 1px solid rgba(255,107,107,.35); }
+  .hint { color: var(--muted); font-size: 0.85rem; margin-top: 10px; line-height: 1.5; }
+  .week { line-height: 1.7; }
+  .week td { padding: 6px 10px 6px 0; vertical-align: top; border-bottom: 1px solid var(--panel2); }
+  .week td:first-child { color: var(--accent); font-weight: 600; white-space: nowrap; }
+  #key-area {
+    background: var(--panel2);
+    border: 2px solid #35415e;
+    border-radius: var(--radius);
+    padding: 40px 20px;
+    text-align: center;
+    cursor: pointer;
+    user-select: none;
+    transition: border-color .1s;
+  }
+  #key-area.pressing { border-color: var(--accent); background: #26334e; }
+  #key-area .big { font-size: 2.6rem; }
+  #key-decoded { font-family: monospace; font-size: 1.6rem; letter-spacing: 4px; min-height: 1.6em; margin-top: 12px; word-break: break-all; }
+  footer { margin-top: 30px; color: var(--muted); font-size: 0.8rem; text-align: center; }
+  @media (max-width: 560px) {
+    input[type=range] { width: 120px; }
+    .card { padding: 16px; }
+  }
+</style>
+</head>
+<body>
+<h1>📻 Тренажёр азбуки Морзе</h1>
+<div class="subtitle">Метод Коха + ритм Фарнсворта — самый быстрый путь к уверенному приёму</div>
+
+<div class="tabs">
+  <button class="tab active" data-view="drill">Тренировка</button>
+  <button class="tab" data-view="reference">Таблица</button>
+  <button class="tab" data-view="key">Ключ</button>
+  <button class="tab" data-view="plan">План недели</button>
+  <button class="tab" data-view="settings">Настройки</button>
+</div>
+
+<div class="view active" id="view-drill">
+  <div class="card">
+    <h2>Урок по методу Коха</h2>
+    <div class="koch-progress">
+      <span>Выучено символов:</span>
+      <span class="koch-chars" id="koch-learned"></span>
+    </div>
+    <div class="banner" id="drill-banner"></div>
+    <div class="row" style="margin-bottom:14px;">
+      <button class="btn" id="btn-play">▶ Играть группу</button>
+      <button class="btn secondary" id="btn-reveal">Показать ответ</button>
+      <span style="color:var(--muted);font-size:.9rem;" id="drill-cpm"></span>
+    </div>
+    <div class="prompt-status" id="drill-status">Нажмите «Играть группу», прослушайте и введите услышанные знаки.</div>
+    <input id="drill-input" placeholder="Здесь появится ваш ввод…" autocomplete="off" spellcheck="false">
+    <div class="result-line" id="drill-result"></div>
+    <div class="hint">
+      Вводите латинские буквы (или русские — сайт сам переведёт: A–Z соответствуют их русским аналогам).
+      Точность ≥ 90% за последние 40 знаков открывает следующий символ метода Коха.
+    </div>
+  </div>
+  <div class="card">
+    <h2>Статистика по символам (нажмите, чтобы прослушать)</h2>
+    <div class="stats-grid" id="stats-grid"></div>
+  </div>
+</div>
+
+<div class="view" id="view-reference">
+  <div class="card">
+    <h2>Таблица кодов Морзе (нажмите, чтобы прослушать)</h2>
+    <div class="stats-grid" id="reference-grid"></div>
+    <div class="hint">
+      Учить наизусть по таблице — самый медленный путь. Используйте таблицу как справочник,
+      а учите слухом в режиме «Тренировка».
+    </div>
+  </div>
+</div>
+
+<div class="view" id="view-key">
+  <div class="card">
+    <h2>Тренажёр ключа</h2>
+    <div class="hint" style="margin-top:0;margin-bottom:12px;">
+      Удерживайте кнопку (или пробел), чтобы передавать. Тон — точка/тире, паузы автоматически
+      превращаются в знаки и слова. Проверьте, что вы передаёте и сами можете принять.
+    </div>
+    <div id="key-area">
+      <div class="big">🔑</div>
+      <div style="margin-top:8px;">Зажмите и удерживайте (пробел или нажатие мыши)</div>
+    </div>
+    <div id="key-decoded"></div>
+    <div class="row" style="margin-top:12px;">
+      <button class="btn secondary" id="key-clear">Очистить</button>
+      <button class="btn secondary" id="key-target">Случайное слово для передачи</button>
+      <span id="key-target-word" class="koch-chars"></span>
+    </div>
+  </div>
+</div>
+
+<div class="view" id="view-plan">
+  <div class="card">
+    <h2>План обучения: азбука за 1 неделю</h2>
+    <table class="week">
+      <tr><td>День 1</td><td>K, M, R, S, U, A — слушайте и вводите до 90% точности. Три подхода по 15 минут.</td></tr>
+      <tr><td>День 2</td><td>D, N, W, T, F + микс всех выученных. Вечером — повторение дня 1.</td></tr>
+      <tr><td>День 3</td><td>I, E, O, V, G. Группы по 5 знаков, короткие слова.</td></tr>
+      <tr><td>День 4</td><td>L, Y, C, P, Q, H. Приём простых слов из выученных букв.</td></tr>
+      <tr><td>День 5</td><td>J, B, X, Z, цифры 1–5. Цель — 10+ знаков в минуту.</td></tr>
+      <tr><td>День 6</td><td>Цифры 6–0 и знаки препинания. Приём без пауз между буквами.</td></tr>
+      <tr><td>День 7</td><td>Реальные тексты и сокращения (CQ, DE, SOS, 73). Цель — 12–15 знаков в минуту.</td></tr>
+    </table>
+    <div class="hint">
+      Правила: занимайтесь 3 подхода по 15–20 минут в день, а не один долгий — мозг закрепляет
+      слуховые рефлексы между занятиями. Никогда не «считайте» точки и тире: слушайте знак как
+      единый ритм. Скорость символов держите высокой (18+ WPM), паузы сокращайте постепенно.
+    </div>
+  </div>
+</div>
+
+<div class="view" id="view-settings">
+  <div class="card">
+    <h2>Параметры звука и темпа</h2>
+    <div class="row">
+      <div class="field">
+        <label>Скорость символов: <span class="val" id="val-wpm"></span></label>
+        <input type="range" id="set-wpm" min="5" max="35" step="1">
+      </div>
+      <div class="field">
+        <label>Эффективная скорость (Фарнсворт): <span class="val" id="val-ewpm"></span></label>
+        <input type="range" id="set-ewpm" min="5" max="35" step="1">
+      </div>
+      <div class="field">
+        <label>Частота тона: <span class="val" id="val-freq"></span></label>
+        <input type="range" id="set-freq" min="400" max="1000" step="10">
+      </div>
+    </div>
+    <div class="row" style="margin-top:14px;">
+      <div class="field">
+        <label>Групп по 5 знаков за игру: <span class="val" id="val-groups"></span></label>
+        <input type="range" id="set-groups" min="1" max="6" step="1">
+      </div>
+      <div class="field">
+        <label>Громкость: <span class="val" id="val-vol"></span></label>
+        <input type="range" id="set-vol" min="5" max="100" step="5">
+      </div>
+      <button class="btn secondary" id="btn-test">🔊 Тест звука</button>
+    </div>
+    <div class="hint">
+      Фарнсворт: символы звучат на полной скорости, но с увеличенными паузами — так мозг
+      запоминает «мелодию» знака целиком. По мере прогресса сближайте эффективную скорость
+      со скоростью символов.
+    </div>
+  </div>
+  <div class="card">
+    <h2>Прогресс метода Коха</h2>
+    <div class="row">
+      <button class="btn secondary" id="btn-koch-down">← Убрать последний символ</button>
+      <button class="btn secondary" id="btn-koch-reset">Сбросить весь прогресс</button>
+    </div>
+    <div class="hint">Прогресс хранится в вашем браузере (localStorage) и восстанавливается при следующем визите.</div>
+  </div>
+</div>
+
+<footer>Метод Коха · Ритм Фарнсворта · Работает полностью в браузере, без интернета</footer>
+
+<script>
+(function () {
+  "use strict";
+
+  var KOCH = "KMRSUAPTLOWI.NJEF0Y,VG5/Q9ZH38B?427C1D6X".split("");
+  var RU_MAP = {
+    "А":"A","Б":"B","В":"W","Г":"G","Д":"D","Е":"E","Ж":"V","З":"Z","И":"I","Й":"J",
+    "К":"K","Л":"L","М":"M","Н":"N","О":"O","П":"P","Р":"R","С":"S","Т":"T","У":"U",
+    "Ф":"F","Х":"H","Ц":"C","Ч":"CH","Ш":"SH","Щ":"Q","Ъ":"", "Ы":"Y","Ь":"X",
+    "Э":"EH","Ю":"IU","Я":"YA"
+  };
+  var MORSE = {
+    A: ".-",    B: "-...",  C: "-.-.",  D: "-..",   E: ".",     F: "..-.",
+    G: "--.",   H: "....",  I: "..",    J: ".---",  K: "-.-",   L: ".-..",
+    M: "--",    N: "-.",    O: "---",   P: ".--.",  Q: "--.-",  R: ".-.",
+    S: "...",   T: "-",     U: "..-",   V: "...-",  W: ".--",   X: "-..-",
+    Y: "-.--",  Z: "--..",
+    "0": "-----","1": ".----","2": "..---","3": "...--","4": "....-",
+    "5": ".....","6": "-....","7": "--...","8": "---..","9": "----.",
+    ".": ".-.-.-", ",": "--..--", "?": "..--..", "=": "-...-", "/": "-..-.",
+    "+": ".-.-.", "-": "-....-", "@": ".--.-.", ":": "---...", "'": ".----.",
+    '"': ".-..-.", "!": "-.-.--", ";": "-.-.-.", "(": "-.--.", ")": "-.--.-",
+    "&": ".-...", "_": "..--.-", "$": "...-..-"
+  };
+  var RU_LABEL = {
+    A:"А", B:"Б", C:"Ц", D:"Д", E:"Е", F:"Ф", G:"Г", H:"Х", I:"И", J:"Й", K:"К",
+    L:"Л", M:"М", N:"Н", O:"О", P:"П", Q:"Щ", R:"Р", S:"С", T:"Т", U:"У", V:"Ж",
+    W:"В", X:"Ь", Y:"Ы", Z:"З"
+  };
+
+  var DEFAULTS = { wpm: 20, ewpm: 10, freq: 650, vol: 60, groups: 2 };
+  var state = {
+    wpm: DEFAULTS.wpm, ewpm: DEFAULTS.ewpm, freq: DEFAULTS.freq,
+    vol: DEFAULTS.vol, groups: DEFAULTS.groups,
+    koch: 6,
+    charStats: {},
+    session: { total: 0, correct: 0, recent: [] },
+    currentTarget: "",
+    playing: false
+  };
+
+  function load() {
+    try {
+      var raw = localStorage.getItem("morseTrainer");
+      if (!raw) return;
+      var saved = JSON.parse(raw);
+      if (saved.wpm) state.wpm = saved.wpm;
+      if (saved.ewpm) state.ewpm = saved.ewpm;
+      if (saved.freq) state.freq = saved.freq;
+      if (saved.vol) state.vol = saved.vol;
+      if (saved.groups) state.groups = saved.groups;
+      if (typeof saved.koch === "number") state.koch = saved.koch;
+      if (saved.charStats) state.charStats = saved.charStats;
+    } catch (e) {}
+  }
+  function save() {
+    try {
+      localStorage.setItem("morseTrainer", JSON.stringify({
+        wpm: state.wpm, ewpm: state.ewpm, freq: state.freq, vol: state.vol,
+        groups: state.groups, koch: state.koch, charStats: state.charStats
+      }));
+    } catch (e) {}
+  }
+
+  var audioCtx = null;
+  function ctx() {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    return audioCtx;
+  }
+  function unit() { return 1.2 / state.wpm; }
+
+  function playElement(startTime, duration) {
+    var c = ctx();
+    var osc = c.createOscillator();
+    var gain = c.createGain();
+    osc.type = "sine";
+    osc.frequency.value = state.freq;
+    var peak = (state.vol / 100) * 0.5;
+    var ramp = 0.005;
+    gain.gain.setValueAtTime(0, startTime);
+    gain.gain.linearRampToValueAtTime(peak, startTime + ramp);
+    gain.gain.setValueAtTime(peak, startTime + duration - ramp);
+    gain.gain.linearRampToValueAtTime(0, startTime + duration);
+    osc.connect(gain);
+    gain.connect(c.destination);
+    osc.start(startTime);
+    osc.stop(startTime + duration + 0.01);
+  }
+
+  function scheduleMessage(text, onDone) {
+    var c = ctx();
+    var t = c.currentTime + 0.1;
+    var u = unit();
+    var ew = Math.max(state.ewpm, 1);
+    var charGap = state.ewpm >= state.wpm ? 3 * u : (3 * u * state.wpm) / ew;
+    var wordGap = state.ewpm >= state.wpm ? 7 * u : (7 * u * state.wpm) / ew;
+    var chars = text.toUpperCase().split("");
+    for (var i = 0; i < chars.length; i++) {
+      var code = MORSE[chars[i]];
+      if (!code) continue;
+      for (var j = 0; j < code.length; j++) {
+        var d = (code[j] === "-" ? 3 : 1) * u;
+        playElement(t, d);
+        t += d + u;
+      }
+      t += charGap - u;
+      if (chars[i] === "/") t += wordGap - charGap;
+    }
+    var totalMs = (t - c.currentTime) * 1000;
+    state.playing = true;
+    setTimeout(function () {
+      state.playing = false;
+      if (onDone) onDone();
+    }, totalMs);
+  }
+
+  function playSingle(ch) {
+    scheduleMessage(ch);
+  }
+
+  function learnedChars() {
+    return KOCH.slice(0, state.koch);
+  }
+
+  function pickChar(pool, weakBias) {
+    if (weakBias && pool.length > 2 && Math.random() < 0.45) {
+      var weak = pool.filter(function (c) {
+        var s = state.charStats[c];
+        return s && s.total >= 3 && s.correct / s.total < 0.8;
+      });
+      if (weak.length) return weak[Math.floor(Math.random() * weak.length)];
+    }
+    var newest = pool.slice(-3);
+    if (weakBias && Math.random() < 0.3) {
+      return newest[Math.floor(Math.random() * newest.length)];
+    }
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  function makeGroup() {
+    var pool = learnedChars().filter(function (c) { return MORSE[c]; });
+    var out = "";
+    for (var i = 0; i < 5; i++) out += pickChar(pool, true);
+    return out;
+  }
+
+  function makeTarget() {
+    var out = [];
+    for (var g = 0; g < state.groups; g++) out.push(makeGroup());
+    return out.join(" ");
+  }
+
+  function normalizeInput(text) {
+    var up = text.toUpperCase().split("");
+    var out = [];
+    for (var i = 0; i < up.length; i++) {
+      var ch = up[i];
+      if (RU_MAP[ch] !== undefined) {
+        var m = RU_MAP[ch];
+        for (var k = 0; k < m.length; k++) out.push(m[k]);
+      } else if (MORSE[ch]) {
+        out.push(ch);
+      }
+    }
+    return out.join("");
+  }
+
+  function recordStat(ch, ok) {
+    if (!state.charStats[ch]) state.charStats[ch] = { total: 0, correct: 0 };
+    state.charStats[ch].total++;
+    if (ok) state.charStats[ch].correct++;
+    state.session.total++;
+    if (ok) state.session.correct++;
+    state.session.recent.push(ok ? 1 : 0);
+    if (state.session.recent.length > 40) state.session.recent.shift();
+  }
+
+  function recentAccuracy() {
+    var r = state.session.recent;
+    if (r.length < 10) return null;
+    var sum = 0;
+    for (var i = 0; i < r.length; i++) sum += r[i];
+    return sum / r.length;
+  }
+
+  var el = function (id) { return document.getElementById(id); };
+  var drillInput = el("drill-input");
+  var drillStatus = el("drill-status");
+  var drillResult = el("drill-result");
+  var drillBanner = el("drill-banner");
+  var cpmSpan = el("drill-cpm");
+
+  function updateKochUI() {
+    var learned = learnedChars().join(" ");
+    el("koch-learned").textContent = learned;
+  }
+
+  function showBanner(kind, text) {
+    drillBanner.className = "banner " + kind;
+    drillBanner.textContent = text;
+  }
+  function hideBanner() { drillBanner.className = "banner"; }
+
+  function updateCpm() {
+    if (state.session.total > 0) {
+      var pct = Math.round(100 * state.session.correct / state.session.total);
+      cpmSpan.textContent = "Сессия: " + state.session.total + " знаков, точность " + pct + "%";
+    } else {
+      cpmSpan.textContent = "";
+    }
+  }
+
+  function renderStats() {
+    var grid = el("stats-grid");
+    grid.innerHTML = "";
+    learnedChars().forEach(function (ch) {
+      var s = state.charStats[ch] || { total: 0, correct: 0 };
+      var acc = s.total ? Math.round(100 * s.correct / s.total) : null;
+      var chip = document.createElement("div");
+      chip.className = "stat-chip";
+      var label = RU_LABEL[ch] || ch;
+      chip.innerHTML = '<div class="sym">' + label + '</div>' +
+        '<div class="code">' + MORSE[ch] + '</div>' +
+        '<div class="acc" style="color:' +
+        (acc === null ? "var(--muted)" : acc >= 80 ? "var(--good)" : acc >= 60 ? "var(--accent)" : "var(--bad)") +
+        '">' + (acc === null ? "—" : acc + "%") + '</div>';
+      chip.addEventListener("click", function () { playSingle(ch); });
+      grid.appendChild(chip);
+    });
+  }
+
+  function checkAnswer() {
+    if (!state.currentTarget) return;
+    var answer = normalizeInput(drillInput.value).split("").join("");
+    var target = state.currentTarget.split(" ").join("");
+    var html = "";
+    var allOk = true;
+    for (var i = 0; i < target.length; i++) {
+      var ok = answer[i] === target[i];
+      if (!ok) allOk = false;
+      html += '<span class="' + (ok ? "ch-ok" : "ch-bad") + '">' +
+        (target[i] === " " ? "␣" : target[i]) + '</span>';
+    }
+    drillResult.innerHTML = html || "&nbsp;";
+    var scored = target.split("").join("");
+    for (var j = 0; j < scored.length; j++) {
+      recordStat(scored[j], answer[j] === scored[j]);
+    }
+    save();
+    renderStats();
+    updateCpm();
+    var acc = recentAccuracy();
+    if (allOk) {
+      drillStatus.textContent = "✔ Всё верно!";
+      hideBanner();
+    } else {
+      drillStatus.textContent = "✘ Есть ошибки — сравните подчёркнутые знаки.";
+      hideBanner();
+    }
+    if (acc !== null && acc >= 0.9 && state.koch < KOCH.length) {
+      var next = KOCH[state.koch];
+      var nextLabel = RU_LABEL[next] || next;
+      showBanner("ok",
+        "Точность ≥ 90%! Новый символ метода Коха: «" + next + "» (" + nextLabel +
+        ", " + MORSE[next] + "). Нажмите «Добавить символ».");
+    }
+  }
+
+  function startDrill() {
+    if (state.playing) return;
+    state.currentTarget = makeTarget();
+    drillInput.value = "";
+    drillResult.innerHTML = "&nbsp;";
+    drillStatus.textContent = "Слушайте…";
+    hideBanner();
+    scheduleMessage(state.currentTarget, function () {
+      drillStatus.textContent = "Введите услышанное и нажмите Enter (или кнопку «Проверить»).";
+      drillInput.focus();
+    });
+  }
+
+  function revealAnswer() {
+    if (state.currentTarget) {
+      drillStatus.textContent = "Ответ:";
+      drillResult.innerHTML = '<span class="ch-ok">' + state.currentTarget + '</span>';
+    }
+  }
+
+  el("btn-play").addEventListener("click", startDrill);
+  el("btn-reveal").addEventListener("click", revealAnswer);
+  drillInput.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); checkAnswer(); }
+  });
+
+  var checkBtn = document.createElement("button");
+  checkBtn.className = "btn";
+  checkBtn.textContent = "Проверить";
+  checkBtn.style.marginTop = "10px";
+  checkBtn.addEventListener("click", checkAnswer);
+  drillInput.parentNode.insertBefore(checkBtn, drillResult);
+
+  var addBtn = document.createElement("button");
+  addBtn.className = "btn";
+  addBtn.textContent = "Добавить символ";
+  addBtn.style.display = "none";
+  addBtn.style.marginTop = "10px";
+  addBtn.addEventListener("click", function () {
+    if (state.koch < KOCH.length) {
+      state.koch++;
+      state.session = { total: 0, correct: 0, recent: [] };
+      save();
+      updateKochUI();
+      renderStats();
+      var next = KOCH[state.koch];
+      var label = next && (RU_LABEL[next] || next);
+      showBanner("info", "Теперь символов: " + state.koch + ". В микс добавлен «" + label + "».");
+    }
+    addBtn.style.display = "none";
+  });
+  el("koch-learned").parentNode.parentNode.insertBefore(addBtn, el("koch-learned").parentNode.nextSibling);
+
+  el("btn-koch-down").addEventListener("click", function () {
+    if (state.koch > 2) {
+      state.koch--;
+      save();
+      updateKochUI();
+      renderStats();
+      hideBanner();
+    }
+  });
+  el("btn-koch-reset").addEventListener("click", function () {
+    state.koch = 6;
+    state.charStats = {};
+    state.session = { total: 0, correct: 0, recent: [] };
+    save();
+    updateKochUI();
+    renderStats();
+    updateCpm();
+    hideBanner();
+    showBanner("info", "Прогресс сброшен до стартового урока (6 символов).");
+  });
+
+  document.querySelectorAll(".tab").forEach(function (tab) {
+    tab.addEventListener("click", function () {
+      document.querySelectorAll(".tab").forEach(function (t) { t.classList.remove("active"); });
+      document.querySelectorAll(".view").forEach(function (v) { v.classList.remove("active"); });
+      tab.classList.add("active");
+      el("view-" + tab.dataset.view).classList.add("active");
+    });
+  });
+
+  function renderReference() {
+    var grid = el("reference-grid");
+    grid.innerHTML = "";
+    Object.keys(MORSE).forEach(function (ch) {
+      var chip = document.createElement("div");
+      chip.className = "stat-chip";
+      var label = RU_LABEL[ch] || ch;
+      chip.innerHTML = '<div class="sym">' + label + '</div>' +
+        '<div class="code">' + MORSE[ch] + '</div>';
+      chip.addEventListener("click", function () { playSingle(ch); });
+      grid.appendChild(chip);
+    });
+  }
+
+  var keyArea = el("key-area");
+  var keyDecoded = el("key-decoded");
+  var keyState = { down: false, downAt: 0, events: [], spaceTimer: null };
+  var keyCtx = null, keyOsc = null, keyGain = null;
+
+  function keyToneOn() {
+    if (keyOsc) return;
+    keyCtx = ctx();
+    keyOsc = keyCtx.createOscillator();
+    keyGain = keyCtx.createGain();
+    keyOsc.type = "sine";
+    keyOsc.frequency.value = state.freq;
+    keyGain.gain.value = (state.vol / 100) * 0.5;
+    keyOsc.connect(keyGain);
+    keyGain.connect(keyCtx.destination);
+    keyOsc.start();
+  }
+  function keyToneOff() {
+    if (!keyOsc) return;
+    keyOsc.stop();
+    keyOsc = null;
+    keyGain = null;
+  }
+  function decodeKey() {
+    if (!keyState.events.length) return;
+    var u = unit();
+    var pattern = "";
+    for (var i = 0; i < keyState.events.length; i++) {
+      pattern += keyState.events[i] > 2 * u ? "-" : ".";
+    }
+    var found = null;
+    for (var k in MORSE) {
+      if (MORSE[k] === pattern) { found = k; break; }
+    }
+    keyState.events = [];
+    if (found) {
+      keyDecoded.innerHTML += (RU_LABEL[found] || found);
+    } else {
+      keyDecoded.innerHTML += '<span style="color:var(--bad)">·?·</span>';
+    }
+  }
+  function keyDown() {
+    if (keyState.down) return;
+    keyState.down = true;
+    keyArea.classList.add("pressing");
+    clearTimeout(keyState.spaceTimer);
+    keyState.downAt = performance.now();
+    keyToneOn();
+  }
+  function keyUp() {
+    if (!keyState.down) return;
+    keyState.down = false;
+    keyArea.classList.remove("pressing");
+    keyToneOff();
+    var dur = (performance.now() - keyState.downAt) / 1000;
+    keyState.events.push(dur);
+    keyState.spaceTimer = setTimeout(function () {
+      clearTimeout(keyState.spaceTimer);
+      keyState.spaceTimer = setTimeout(decodeKey, 2 * unit() * 1000);
+    }, 1.5 * unit() * 1000);
+  }
+  keyArea.addEventListener("mousedown", keyDown);
+  keyArea.addEventListener("mouseup", keyUp);
+  keyArea.addEventListener("touchstart", function (e) { e.preventDefault(); keyDown(); });
+  keyArea.addEventListener("touchend", function (e) { e.preventDefault(); keyUp(); });
+  document.addEventListener("keydown", function (e) {
+    if (e.code === "Space" && el("view-key").classList.contains("active")) {
+      if (e.target === drillInput || e.target.tagName === "INPUT") return;
+      e.preventDefault();
+      keyDown();
+    }
+  });
+  document.addEventListener("keyup", function (e) {
+    if (e.code === "Space") keyUp();
+  });
+  el("key-clear").addEventListener("click", function () { keyDecoded.innerHTML = ""; keyState.events = []; });
+  var WORDS = ["CQ", "DE", "SOS", "73", "QRZ", "RST", "OM", "QTH", "TNX", "GM", "TEST", "HELLO"];
+  el("key-target").addEventListener("click", function () {
+    var w = WORDS[Math.floor(Math.random() * WORDS.length)];
+    el("key-target-word").textContent = w;
+  });
+
+  function bindRange(id, key, labelId, fmt) {
+    var input = el(id);
+    input.value = state[key];
+    el(labelId).textContent = fmt(state[key]);
+    input.addEventListener("input", function () {
+      state[key] = Number(input.value);
+      el(labelId).textContent = fmt(state[key]);
+      save();
+    });
+  }
+  bindRange("set-wpm", "wpm", "val-wpm", function (v) { return v + " WPM"; });
+  bindRange("set-ewpm", "ewpm", "val-ewpm", function (v) { return v + " WPM"; });
+  bindRange("set-freq", "freq", "val-freq", function (v) { return v + " Гц"; });
+  bindRange("set-groups", "groups", "val-groups", function (v) { return v + " гр."; });
+  bindRange("set-vol", "vol", "val-vol", function (v) { return v + "%"; });
+
+  el("btn-test").addEventListener("click", function () {
+    if (state.playing) return;
+    scheduleMessage("R", function () {});
+  });
+
+  load();
+  updateKochUI();
+  renderStats();
+  renderReference();
+  updateCpm();
+})();
+</script>
+</body>
+</html>
